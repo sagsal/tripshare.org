@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Share and Plan - The Ultimate Trip Planner</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+                'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+                sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState } = React;
+
+        // Lucide Icons as inline SVG components
+        const Plus = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+        );
+
+        const Trash2 = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                <line x1="10" y1="11" x2="10" y2="17"></line>
+                <line x1="14" y1="11" x2="14" y2="17"></line>
+            </svg>
+        );
+
+        const Search = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+        );
+
+        const MapPin = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+            </svg>
+        );
+
+        const X = ({ size = 24, className = "" }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+        );
+
+        // In-memory database
+        const Database = {
+            users: [],
+            trips: [],
+            currentUser: null,
+            
+            addUser(user) {
+                const newUser = { ...user, id: Date.now().toString() };
+                this.users.push(newUser);
+                return newUser;
+            },
+            
+            addTrip(trip) {
+                const newTrip = { 
+                    ...trip, 
+                    id: Date.now().toString(),
+                    userId: this.currentUser?.id,
+                    createdAt: new Date().toISOString()
+                };
+                this.trips.push(newTrip);
+                return newTrip;
+            },
+            
+            getTrips() {
+                return this.trips;
+            },
+            
+            searchTrips(query) {
+                const lowerQuery = query.toLowerCase();
+                return this.trips.filter(trip => {
+                    const tripName = trip.name.toLowerCase();
+                    const countries = trip.countries.map(c => c.name.toLowerCase());
+                    const places = trip.countries.flatMap(c => 
+                        c.itinerary.map(p => p.placeName.toLowerCase())
+                    );
+                    
+                    return tripName.includes(lowerQuery) || 
+                           countries.some(c => c.includes(lowerQuery)) ||
+                           places.some(p => p.includes(lowerQuery));
+                });
+            }
+        };
+
+        const CostSelector = ({ value, onChange }) => {
+            const costs = ['$', '$$', '$$$', '$$$$'];
+            return (
+                <div className="flex gap-2">
+                    {costs.map(cost => (
+                        <button
+                            key={cost}
+                            onClick={() => onChange(cost)}
+                            className={`px-3 py-1 rounded ${
+                                value === cost 
+                                    ? 'bg-blue-600 text-white' 
+                                    : 'bg-gray-200 hover:bg-gray-300'
+                            }`}
+                        >
+                            {cost}
+                        </button>
+                    ))}
+                </div>
+            );
+        };
+
+        const ActivityForm = ({ activity, onChange, onRemove }) => (
+            <div className="bg-white p-4 rounded-lg shadow mb-3 border-l-4 border-blue-500">
+                <div className="flex justify-between items-start mb-3">
+                    <h5 className="font-semibold text-blue-700">Activity</h5>
+                    <button onClick={onRemove} className="text-red-500 hover:text-red-700">
+                        <Trash2 size={18} />
+                    </button>
+                </div>
+                <input
+                    type="text"
+                    placeholder="Activity name"
+                    value={activity.name}
+                    onChange={(e) => onChange({ ...activity, name: e.target.value })}
+                    className="w-full p-2 border rounded mb-2"
+                />
+                <textarea
+                    placeholder="Description"
+                    value={activity.description}
+                    onChange={(e) => onChange({ ...activity, description: e.target.value })}
+                    className="w-full p-2 border rounded mb-2"
+                    rows="2"
+                />
+                <div className="mb-2">
+                    <label className="block text-sm font-medium mb-1">Cost</label>
+                    <CostSelector 
+                        value={activity.cost} 
+                        onChange={(cost) => onChange({ ...activity, cost })}
+                    />
+                </div>
+                <textarea
+                    placeholder="Your review"
+                    value={activity.review}
+                    onChange={(e) => onChange({ ...activity, review: e.target.value })}
+                    className="w-full p-2 border rounded"
+                    rows="2"
+                />
+            </div>
+        );
+
+        const RestaurantForm = ({ restaurant, onChange, onRemove }) => (
+            <div className="bg-white p-4 rounded-lg shadow mb-3 border-l-4 border-green-500">
+                <div className="flex justify-between items-start mb-3">
+                    <h5 className="font-semibold text-green-700">Restaurant</h5>
+                    <button onClick={onRemove} className="text-red-500 hover:text-red-700">
+                        <Trash2 size={18} />
+                    </button>
+                </div>
+                <input
+                    type="text"
+                    placeholder="Restaurant name"
+                    value={restaurant.name}
+                    onChange={(e) => onChange({ ...restaurant, name: e.target.value })}
+                    className="w-full p-2 border rounded mb-2"
+                />
+                <textarea
+                    placeholder="Description"
+                    value={restaurant.description}
+                    onChange={(e) => onChange({ ...restaurant, description: e.target.value })}
+                    className="w-full p-2 border rounded mb-2"
+                    rows="2"
+                />
+                <div className="mb-2">
+                    <label className="block text-sm font-medium mb-1">Cost</label>
+                    <CostSelector 
+                        value={restaurant.cost} 
+                        onChange={(cost) => onChange({ ...restaurant, cost })}
+                    />
+                </div>
+                <textarea
+                    placeholder="Your review"
+                    value={restaurant.review}
+                    onChange={(e) => onChange({ ...restaurant, review: e.target.value })}
+                    className="w-full p-2 border rounded"
+                    rows="2"
+                />
+            </div>
+        );
+
+        const AccommodationForm = ({ accommodation, onChange, onRemove }) => (
+            <div className="bg-white p-4 rounded-lg shadow mb-3 border-l-4 border-purple-500">
+                <div className="flex justify-between items-start mb-3">
+                    <h5 className="font-semibold text-purple-700">Accommodation</h5>
+                    <button onClick={onRemove} className="text-red-500 hover:text-red-700">
+                        <Trash2 size={18} />
+                    </button>
+                </div>
+                <input
+                    type="text"
+                    placeholder="Accommodation name"
+                    value={accommodation.name}
+                    onChange={(e) => onChange({ ...accommodation, name: e.target.value })}
+                    className="w-full p-2 border rounded mb-2"
+                />
+                <textarea
+                    placeholder="Description"
+                    value={accommodation.description}
+                    onChange={(e) => onChange({ ...accommodation, description: e.target.value })}
+                    className="w-full p-2 border rounded mb-2"
+                    rows="2"
+                />
+                <div className="mb-2">
+                    <label className="block text-sm font-medium mb-1">Cost</label>
+                    <CostSelector 
+                        value={accommodation.cost} 
+                        onChange={(cost) => onChange({ ...accommodation, cost })}
+                    />
+                </div>
+                <textarea
+                    placeholder="Your review"
+                    value={accommodation.review}
+                    onChange={(e) => onChange({ ...accommodation, review: e.target.value })}
+                    className="w-full p-2 border rounded"
+                    rows="2"
+                />
+            </div>
+        );
+
+        const PlaceForm = ({ place, onChange, onRemove }) => {
+            const addActivity = () => {
+                const newActivity = { name: '', description: '', cost: '$', review: '' };
+                onChange({ ...place, activities: [...place.activities, newActivity] });
+            };
+
+            const addRestaurant = () => {
+                const newRestaurant = { name: '', description: '', cost: '$', review: '' };
+                onChange({ ...place, restaurants: [...place.restaurants, newRestaurant] });
+            };
+
+            const addAccommodation = () => {
+                const newAccommodation = { name: '', description: '', cost: '$', review: '' };
+                onChange({ ...place, accommodations: [...place.accommodations, newAccommodation] });
+            };
+
+            return (
+                <div className="bg-gray-50 p-6 rounded-lg shadow-lg mb-6">
+                    <div className="flex justify-between items-start mb-4">
+                        <div className="flex-1">
+                            <input
+                                type="text"
+                                placeholder="Place name (e.g., Athens, Santorini)"
+                                value={place.placeName}
+                                onChange={(e) => onChange({ ...place, placeName: e.target.value })}
+                                className="w-full p-3 border-2 border-gray-300 rounded-lg text-lg font-semibold"
+                            />
+                        </div>
+                        <button onClick={onRemove} className="ml-3 text-red-600 hover:text-red-800">
+                            <Trash2 size={24} />
+                        </button>
+                    </div>
+
+                    <div className="space-y-4">
+                        <div>
+                            <div className="flex justify-between items-center mb-3">
+                                <h4 className="text-lg font-semibold text-blue-700">Activities</h4>
+                                <button
+                                    onClick={addActivity}
+                                    className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+                                >
+                                    <Plus size={18} /> Add Activity
+                                </button>
+                            </div>
+                            {place.activities.map((activity, idx) => (
+                                <ActivityForm
+                                    key={idx}
+                                    activity={activity}
+                                    onChange={(updated) => {
+                                        const newActivities = [...place.activities];
+                                        newActivities[idx] = updated;
+                                        onChange({ ...place, activities: newActivities });
+                                    }}
+                                    onRemove={() => {
+                                        const newActivities = place.activities.filter((_, i) => i !== idx);
+                                        onChange({ ...place, activities: newActivities });
+                                    }}
+                                />
+                            ))}
+                        </div>
+
+                        <div>
+                            <div className="flex justify-between items-center mb-3">
+                                <h4 className="text-lg font-semibold text-green-700">Restaurants</h4>
+                                <button
+                                    onClick={addRestaurant}
+                                    className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700"
+                                >
+                                    <Plus size={18} /> Add Restaurant
+                                </button>
+                            </div>
+                            {place.restaurants.map((restaurant, idx) => (
+                                <RestaurantForm
+                                    key={idx}
+                                    restaurant={restaurant}
+                                    onChange={(updated) => {
+                                        const newRestaurants = [...place.restaurants];
+                                        newRestaurants[idx] = updated;
+                                        onChange({ ...place, restaurants: newRestaurants });
+                                    }}
+                                    onRemove={() => {
+                                        const newRestaurants = place.restaurants.filter((_, i) => i !== idx);
+                                        onChange({ ...place, restaurants: newRestaurants });
+                                    }}
+                                />
+                            ))}
+                        </div>
+
+                        <div>
+                            <div className="flex justify-between items-center mb-3">
+                                <h4 className="text-lg font-semibold text-purple-700">Accommodations</h4>
+                                <button
+                                    onClick={addAccommodation}
+                                    className="flex items-center gap-2 bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700"
+                                >
+                                    <Plus size={18} /> Add Accommodation
+                                </button>
+                            </div>
+                            {place.accommodations.map((accommodation, idx) => (
+                                <AccommodationForm
+                                    key={idx}
+                                    accommodation={accommodation}
+                                    onChange={(updated) => {
+                                        const newAccommodations = [...place.accommodations];
+                                        newAccommodations[idx] = updated;
+                                        onChange({ ...place, accommodations: newAccommodations });
+                                    }}
+                                    onRemove={() => {
+                                        const newAccommodations = place.accommodations.filter((_, i) => i !== idx);
+                                        onChange({ ...place, accommodations: newAccommodations });
+                                    }}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        function TripPlanner() {
+            const [view, setView] = useState('home');
+            const [user, setUser] = useState(null);
+            const [tripStep, setTripStep] = useState(1);
+            const [tripName, setTripName] = useState('');
+            const [countries, setCountries] = useState([]);
+            const [currentCountryIndex, setCurrentCountryIndex] = useState(0);
+            const [searchQuery, setSearchQuery] = useState('');
+            const [searchResults, setSearchResults] = useState([]);
+
+            const [registration, setRegistration] = useState({
+                username: '',
+                age: '',
+                country: ''
+            });
+
+            const handleRegister = () => {
+                if (registration.username && registration.age && registration.country) {
+                    const newUser = Database.addUser(registration);
+                    Database.currentUser = newUser;
+                    setUser(newUser);
+                    setView('home');
+                    alert('Registration successful!');
+                } else {
+                    alert('Please fill in all fields');
+                }
+            };
+
+            const startTrip = () => {
+                setTripStep(1);
+                setTripName('');
+                setCountries([]);
+                setCurrentCountryIndex(0);
+                setView('addTrip');
+            };
+
+            const addCountry = () => {
+                setCountries([...countries, { name: '', itinerary: [] }]);
+            };
+
+            const proceedToItinerary = () => {
+                if (tripName && countries.length > 0 && countries.every(c => c.name)) {
+                    setTripStep(2);
+                    setCurrentCountryIndex(0);
+                } else {
+                    alert('Please enter trip name and at least one country');
+                }
+            };
+
+            const addPlace = () => {
+                const updatedCountries = [...countries];
+                updatedCountries[currentCountryIndex].itinerary.push({
+                    placeName: '',
+                    activities: [],
+                    restaurants: [],
+                    accommodations: []
+                });
+                setCountries(updatedCountries);
+            };
+
+            const saveTrip = () => {
+                if (!user) {
+                    alert('Please register first!');
+                    return;
+                }
+                
+                const trip = {
+                    name: tripName,
+                    countries: countries
+                };
+                
+                Database.addTrip(trip);
+                alert('Trip saved successfully!');
+                setView('home');
+            };
+
+            const handleSearch = () => {
+                const results = Database.searchTrips(searchQuery);
+                setSearchResults(results);
+            };
+
+            if (view === 'home') {
+                return (
+                    <div className="min-h-screen bg-cover bg-center" style={{
+                        backgroundImage: 'linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)), url(https://images.unsplash.com/photo-1605883705077-8d3d3cebe78c?w=1200)',
+                        backgroundSize: 'cover',
+                        backgroundPosition: 'center'
+                    }}>
+                        <div className="min-h-screen flex flex-col items-center justify-center p-8">
+                            <div className="bg-white bg-opacity-95 p-12 rounded-2xl shadow-2xl max-w-2xl w-full">
+                                <h1 className="text-5xl font-bold text-center mb-4 text-blue-900">
+                                    Share and Plan
+                                </h1>
+                                <p className="text-2xl text-center mb-12 text-gray-700">
+                                    The Ultimate Trip Planner
+                                </p>
+                                
+                                {user && (
+                                    <p className="text-center mb-6 text-green-700 font-semibold">
+                                        Welcome, {user.username}!
+                                    </p>
+                                )}
+                                
+                                <div className="grid grid-cols-2 gap-4 mb-6">
+                                    <button
+                                        onClick={startTrip}
+                                        className="bg-blue-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-blue-700 transition shadow-lg"
+                                    >
+                                        Add Trip
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            setSearchResults(Database.getTrips());
+                                            setView('browse');
+                                        }}
+                                        className="bg-green-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-green-700 transition shadow-lg"
+                                    >
+                                        Browse Trips
+                                    </button>
+                                </div>
+                                
+                                <div className="grid grid-cols-2 gap-4">
+                                    <button
+                                        onClick={() => setView('about')}
+                                        className="bg-gray-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-gray-700 transition shadow-lg"
+                                    >
+                                        About
+                                    </button>
+                                    <button
+                                        onClick={() => setView('register')}
+                                        className="bg-purple-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-purple-700 transition shadow-lg"
+                                    >
+                                        {user ? 'Account' : 'Register'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (view === 'register') {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-purple-500 to-blue-600 p-8">
+                        <div className="max-w-2xl mx-auto bg-white rounded-2xl shadow-2xl p-8">
+                            <div className="flex justify-between items-center mb-6">
+                                <h2 className="text-3xl font-bold text-gray-800">Registration</h2>
+                                <button onClick={() => setView('home')} className="text-gray-600 hover:text-gray-800">
+                                    <X size={28} />
+                                </button>
+                            </div>
+                            
+                            {user ? (
+                                <div>
+                                    <p className="text-xl mb-4">Registered as: <strong>{user.username}</strong></p>
+                                    <p className="mb-2">Age: {user.age}</p>
+                                    <p className="mb-4">Country: {user.country}</p>
+                                    <button
+                                        onClick={() => setView('home')}
+                                        className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700"
+                                    >
+                                        Back to Home
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="block text-sm font-medium mb-2">Username</label>
+                                        <input
+                                            type="text"
+                                            value={registration.username}
+                                            onChange={(e) => setRegistration({...registration, username: e.target.value})}
+                                            className="w-full p-3 border-2 border-gray-300 rounded-lg"
+                                            placeholder="Enter username"
+                                        />
+                                    </div>
+                                    
+                                    <div>
+                                        <label className="block text-sm font-medium mb-2">Age</label>
+                                        <input
+                                            type="number"
+                                            value={registration.age}
+                                            onChange={(e) => setRegistration({...registration, age: e.target.value})}
+                                            className="w-full p-3 border-2 border-gray-300 rounded-lg"
+                                            placeholder="Enter age"
+                                        />
+                                    </div>
+                                    
+                                    <div>
+                                        <label className="block text-sm font-medium mb-2">Country</label>
+                                        <input
+                                            type="text"
+                                            value={registration.country}
+                                            onChange={(e) => setRegistration({...registration, country: e.target.value})}
+                                            className="w-full p-3 border-2 border-gray-300 rounded-lg"
+                                            placeholder="Enter country"
+                                        />
+                                    </div>
+                                    
+                                    <button
+                                        onClick={handleRegister}
+                                        className="w-full bg-purple-600 text-white py-3 rounded-lg text-lg font-semibold hover:bg-purple-700"
+                                    >
+                                        Register
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            }
+
+            if (view === 'about') {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-blue-500 to-teal-600 p-8">
+                        <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-2xl p-8">
+                            <div className="flex justify-between items-center mb-6">
+                                <h2 className="text-3xl font-bold text-gray-800">About</h2>
+                                <button onClick={() => setView('home')} className="text-gray-600 hover:text-gray-800">
+                                    <X size={28} />
+                                </button>
+                            </div>
+                            
+                            <div className="space-y-4 text-gray-700">
+                                <p className="text-lg">
+                                    Welcome to Share and Plan, your ultimate companion for documenting and sharing travel experiences!
+                                </p>
+                                <p>
+                                    Our platform allows you to create detailed itineraries of your trips, including all the places you have visited, 
+                                    activities you have enjoyed, restaurants you have tried, and accommodations you have stayed at.
+                                </p>
+                                <p>
+                                    Share your adventures with other travelers and discover new destinations by browsing trips from our community.
+                                </p>
+                                <p className="font-semibold">
+                                    Start planning your next adventure today!
+                                </p>
+                            </div>
+                            
+                            <button
+                                onClick={() => setView('home')}
+                                className="mt-8 bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700"
+                            >
+                                Back to Home
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (view === 'browse') {
+                return (
+                    <div className="min-h-screen bg-gray-100 p-8">
+                        <div className="max-w-6xl mx-auto">
+                            <div className="flex justify-between items-center mb-8">
+                                <h2 className="text-4xl font-bold text-gray-800">Browse Trips</h2>
+                                <button onClick={() => setView('home')} className="bg-gray-600 text-white px-6 py-2 rounded-lg hover:bg-gray-700">
+                                    Back to Home
+                                </button>
+                            </div>
+                            
+                            <div className="bg-white p-6 rounded-lg shadow-lg mb-8">
+                                <div className="flex gap-4">
+                                    <input
+                                        type="text"
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        placeholder="Search by country, city, or landmark..."
+                                        className="flex-1 p-3 border-2 border-gray-300 rounded-lg"
+                                    />
+                                    <button
+                                        onClick={handleSearch}
+                                        className="bg-blue-600 text-white px-8 py-3 rounded-lg hover:bg-blue-700 flex items-center gap-2"
+                                    >
+                                        <Search size={20} /> Search
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div className="space-y-6">
+                                {searchResults.length === 0 ? (
+                                    <p className="text-center text-gray-600 text-lg">No trips found. Be the first to add one!</p>
+                                ) : (
+                                    searchResults.map((trip, idx) => (
+                                        <div key={idx} className="bg-white p-6 rounded-lg shadow-lg">
+                                            <h3 className="text-2xl font-bold text-blue-800 mb-4">{trip.name}</h3>
+                                            <div className="space-y-4">
+                                                {trip.countries.map((country, cIdx) => (
+                                                    <div key={cIdx} className="border-l-4 border-blue-500 pl-4">
+                                                        <h4 className="text-xl font-semibold text-gray-800 mb-2 flex items-center gap-2">
+                                                            <MapPin size={20} /> {country.name}
+                                                        </h4>
+                                                        <div className="space-y-3">
+                                                            {country.itinerary.map((place, pIdx) => (
+                                                                <div key={pIdx} className="bg-gray-50 p-4 rounded">
+                                                                    <p className="font-semibold text-gray-700 mb-2">{place.placeName}</p>
+                                                                    {place.activities.length > 0 && (
+                                                                        <p className="text-sm text-blue-600">
+                                                                            Activities: {place.activities.map(a => a.name).filter(n => n).join(', ')}
+                                                                        </p>
+                                                                    )}
+                                                                    {place.restaurants.length > 0 && (
+                                                                        <p className="text-sm text-green-600">
+                                                                            Restaurants: {place.restaurants.map(r => r.name).filter(n => n).join(', ')}
+                                                                        </p>
+                                                                    )}
+                                                                    {place.accommodations.length > 0 && (
+                                                                        <p className="text-sm text-purple-600">
+                                                                            Stayed at: {place.accommodations.map(a => a.name).filter(n => n).join(', ')}
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (view === 'addTrip') {
+                if (tripStep === 1) {
+                    return (
+                        <div className="min-h-screen bg-gradient-to-br from-blue-400 to-purple-500 p-8">
+                            <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-2xl p-8">
+                                <div className="flex justify-between items-center mb-6">
+                                    <h2 className="text-3xl font-bold text-gray-800">Create New Trip - Step 1</h2>
+                                    <button onClick={() => setView('home')} className="text-gray-600 hover:text-gray-800">
+                                        <X size={28} />
+                                    </button>
+                                </div>
+                                
+                                <div className="space-y-6">
+                                    <div>
+                                        <label className="block text-lg font-medium mb-2">Trip Name</label>
+                                        <input
+                                            type="text"
+                                            value={tripName}
+                                            onChange={(e) => setTripName(e.target.value)}
+                                            className="w-full p-3 border-2 border-gray-300 rounded-lg text-lg"
+                                            placeholder="e.g., Summer in Greece 2024"
+                                        />
+                                    </div>
+                                    
+                                    <div>
+                                        <div className="flex justify-between items-center mb-3">
+                                            <label className="block text-lg font-medium">Countries Visited</label>
+                                            <button
+                                                onClick={addCountry}
+                                                disabled={countries.length >= 100}
+                                                className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 disabled:bg-gray-400"
+                                            >
+                                                <Plus size={18} /> Add Country
+                                            </button>
+                                        </div>
+                                        
+                                        <div className="space-y-3">
+                                            {countries.map((country, idx) => (
+                                                <div key={idx} className="flex gap-3">
+                                                    <input
+                                                        type="text"
+                                                        value={country.name}
+                                                        onChange={(e) => {
+                                                            const updated = [...countries];
+                                                            updated[idx].name = e.target.value;
+                                                            setCountries(updated);
+                                                        }}
+                                                        className="flex-1 p-3 border-2 border-gray-300 rounded-lg"
+                                                        placeholder={`Country ${idx + 1}`}
+                                                    />
+                                                    <button
+                                                        onClick={() => setCountries(countries.filter((_, i) => i !== idx))}
+                                                        className="text-red-600 hover:text-red-800"
+                                                    >
+                                                        <Trash2 size={24} />
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        
+                                        {countries.length === 0 && (
+                                            <p className="text-gray-500 text-center py-4">No countries added yet. Click Add Country to start.</p>
+                                        )}
+                                    </div>
+                                    
+                                    <button
+                                        onClick={proceedToItinerary}
+                                        className="w-full bg-blue-600 text-white py-3 rounded-lg text-lg font-semibold hover:bg-blue-700"
+                                    >
+                                        Next: Add Itinerary Details
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    );
+                }
+
+                if (tripStep === 2) {
+                    const currentCountry = countries[currentCountryIndex];
+                    
+                    return (
+                        <div className="min-h-screen bg-gray-100 p-8">
+                            <div className="max-w-5xl mx-auto">
+                                <div className="bg-white rounded-2xl shadow-2xl p-8 mb-6">
+                                    <div className="flex justify-between items-center mb-6">
+                                        <h2 className="text-3xl font-bold text-gray-800">
+                                            Itinerary for {currentCountry.name}
+                                        </h2>
+                                        <button onClick={() => setView('home')} className="text-gray-600 hover:text-gray-800">
+                                            <X size={28} />
+                                        </button>
+                                    </div>
+                                    
+                                    <div className="flex gap-2 mb-6 overflow-x-auto">
+                                        {countries.map((country, idx) => (
+                                            <button
+                                                key={idx}
+                                                onClick={() => setCurrentCountryIndex(idx)}
+                                                className={`px-4 py-2 rounded-lg whitespace-nowrap ${
+                                                    idx === currentCountryIndex
+                                                        ? 'bg-blue-600 text-white'
+                                                        : 'bg-gray-200 hover:bg-gray-300'
+                                                }`}
+                                            >
+                                                {country.name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                
+                                <div className="space-y-6">
+                                    {currentCountry.itinerary.map((place, idx) => (
+                                        <PlaceForm
+                                            key={idx}
+                                            place={place}
+                                            onChange={(updated) => {
+                                                const updatedCountries = [...countries];
+                                                updatedCountries[currentCountryIndex].itinerary[idx] = updated;
+                                                setCountries(updatedCountries);
+                                            }}
+                                            onRemove={() => {
+                                                const updatedCountries = [...countries];
+                                                updatedCountries[currentCountryIndex].itinerary = 
+                                                    updatedCountries[currentCountryIndex].itinerary.filter((_, i) => i !== idx);
+                                                setCountries(updatedCountries);
+                                            }}
+                                        />
+                                    ))}
+                                    
+                                    <button
+                                        onClick={addPlace}
+                                        className="w-full bg-blue-600 text-white py-4 rounded-lg text-lg font-semibold hover:bg-blue-700 flex items-center justify-center gap-2"
+                                    >
+                                        <Plus size={24} /> Add New Place
+                                    </button>
+                                    
+                                    <div className="flex gap-4">
+                                        <button
+                                            onClick={() => setTripStep(1)}
+                                            className="flex-1 bg-gray-600 text-white py-3 rounded-lg hover:bg-gray-700"
+                                        >
+                                            Back to Step 1
+                                        </button>
+                                        <button
+                                            onClick={saveTrip}
+                                            className="flex-1 bg-green-600 text-white py-3 rounded-lg hover:bg-green-700"
+                                        >
+                                            Save Trip
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    );
+                }
+            }
+
+            return null;
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<TripPlanner />);
+    </script>
+</body>
+</html>
