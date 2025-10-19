@@ -350,10 +350,12 @@
             const [currentCountryIndex, setCurrentCountryIndex] = useState(0);
             const [searchQuery, setSearchQuery] = useState('');
             const [searchResults, setSearchResults] = useState([]);
-            const [registration, setRegistration] = useState({ username: '', age: '', country: '' });
+            const [registration, setRegistration] = useState({ username: '', password: '', age: '', country: '' });
+            const [login, setLogin] = useState({ username: '', password: '' });
+            const [showLogin, setShowLogin] = useState(false);
 
             const handleRegister = () => {
-                if (registration.username && registration.age && registration.country) {
+                if (registration.username && registration.password && registration.age && registration.country) {
                     const newUser = Database.addUser(registration);
                     Database.currentUser = newUser;
                     setUser(newUser);
@@ -361,6 +363,19 @@
                     alert('Registration successful!');
                 } else {
                     alert('Please fill in all fields');
+                }
+            };
+
+            const handleLogin = () => {
+                const foundUser = Database.users.find(u => u.username === login.username && u.password === login.password);
+                if (foundUser) {
+                    Database.currentUser = foundUser;
+                    setUser(foundUser);
+                    setShowLogin(false);
+                    setView('home');
+                    alert('Login successful!');
+                } else {
+                    alert('Invalid username or password');
                 }
             };
 
@@ -384,19 +399,36 @@
 
             if (view === 'home') {
                 return (
-                    <div className="min-h-screen bg-cover bg-center" style={{backgroundImage: 'linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)), url(https://images.unsplash.com/photo-1605883705077-8d3d3cebe78c?w=1200)'}}>
+                    <div className="min-h-screen bg-cover bg-center" style={{backgroundImage: 'linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)), url(images/chania.jpg)'}}>
                         <div className="min-h-screen flex flex-col items-center justify-center p-8">
-                            <div className="bg-white bg-opacity-95 p-12 rounded-2xl shadow-2xl max-w-2xl w-full">
-                                <h1 className="text-5xl font-bold text-center mb-4 text-blue-900">Share and Plan</h1>
-                                <p className="text-2xl text-center mb-12 text-gray-700">The Ultimate Trip Planner</p>
-                                {user && <p className="text-center mb-6 text-green-700 font-semibold">Welcome, {user.username}!</p>}
+                            <div className="p-12 rounded-2xl shadow-2xl max-w-2xl w-full">
+                                <h1 className="text-5xl font-bold text-center mb-4 text-white">Share and Plan</h1>
+                                <p className="text-2xl text-center mb-12 text-white">The Ultimate Trip Planner</p>
+                                {user && <p className="text-center mb-6 text-green-300 font-semibold text-xl">Welcome, {user.username}!</p>}
+                                {!user && !showLogin && (
+                                    <div className="mb-8 text-center">
+                                        <button onClick={() => setShowLogin(true)} className="bg-blue-600 text-white py-3 px-8 rounded-lg text-lg font-semibold hover:bg-blue-700 transition shadow-lg">My Account</button>
+                                    </div>
+                                )}
+                                {!user && showLogin && (
+                                    <div className="bg-white bg-opacity-95 p-6 rounded-lg mb-6">
+                                        <h3 className="text-xl font-bold mb-4 text-gray-800">Login</h3>
+                                        <input type="text" value={login.username} onChange={(e) => setLogin({...login, username: e.target.value})} className="w-full p-2 border-2 border-gray-300 rounded-lg mb-3" placeholder="Username" />
+                                        <input type="password" value={login.password} onChange={(e) => setLogin({...login, password: e.target.value})} className="w-full p-2 border-2 border-gray-300 rounded-lg mb-3" placeholder="Password" />
+                                        <div className="flex gap-2">
+                                            <button onClick={handleLogin} className="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700">Login</button>
+                                            <button onClick={() => setShowLogin(false)} className="flex-1 bg-gray-500 text-white py-2 rounded-lg hover:bg-gray-600">Cancel</button>
+                                        </div>
+                                        <p className="text-center mt-3 text-sm text-gray-600">Don't have an account? <button onClick={() => { setShowLogin(false); setView('register'); }} className="text-blue-600 hover:underline">Register here</button></p>
+                                    </div>
+                                )}
                                 <div className="grid grid-cols-2 gap-4 mb-6">
-                                    <button onClick={startTrip} className="bg-blue-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-blue-700 transition shadow-lg">Add Trip</button>
-                                    <button onClick={() => { setSearchResults(Database.getTrips()); setView('browse'); }} className="bg-green-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-green-700 transition shadow-lg">Browse Trips</button>
+                                    <button onClick={startTrip} className="bg-blue-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-blue-700 transition shadow-lg border-0">Add Trip</button>
+                                    <button onClick={() => { setSearchResults(Database.getTrips()); setView('browse'); }} className="bg-green-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-green-700 transition shadow-lg border-0">Browse Trips</button>
                                 </div>
                                 <div className="grid grid-cols-2 gap-4">
-                                    <button onClick={() => setView('about')} className="bg-gray-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-gray-700 transition shadow-lg">About</button>
-                                    <button onClick={() => setView('register')} className="bg-purple-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-purple-700 transition shadow-lg">{user ? 'Account' : 'Register'}</button>
+                                    <button onClick={() => setView('about')} className="bg-gray-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-gray-700 transition shadow-lg border-0">About</button>
+                                    <button onClick={() => setView('register')} className="bg-purple-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-purple-700 transition shadow-lg border-0">{user ? 'Account' : 'Register'}</button>
                                 </div>
                             </div>
                         </div>
@@ -424,6 +456,10 @@
                                     <div>
                                         <label className="block text-sm font-medium mb-2">Username</label>
                                         <input type="text" value={registration.username} onChange={(e) => setRegistration({...registration, username: e.target.value})} className="w-full p-3 border-2 border-gray-300 rounded-lg" placeholder="Enter username" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium mb-2">Password</label>
+                                        <input type="password" value={registration.password} onChange={(e) => setRegistration({...registration, password: e.target.value})} className="w-full p-3 border-2 border-gray-300 rounded-lg" placeholder="Enter password" />
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium mb-2">Age</label>
@@ -957,10 +993,12 @@
             const [currentCountryIndex, setCurrentCountryIndex] = useState(0);
             const [searchQuery, setSearchQuery] = useState('');
             const [searchResults, setSearchResults] = useState([]);
-            const [registration, setRegistration] = useState({ username: '', age: '', country: '' });
+            const [registration, setRegistration] = useState({ username: '', password: '', age: '', country: '' });
+            const [login, setLogin] = useState({ username: '', password: '' });
+            const [showLogin, setShowLogin] = useState(false);
 
             const handleRegister = () => {
-                if (registration.username && registration.age && registration.country) {
+                if (registration.username && registration.password && registration.age && registration.country) {
                     const newUser = Database.addUser(registration);
                     Database.currentUser = newUser;
                     setUser(newUser);
@@ -968,6 +1006,19 @@
                     alert('Registration successful!');
                 } else {
                     alert('Please fill in all fields');
+                }
+            };
+
+            const handleLogin = () => {
+                const foundUser = Database.users.find(u => u.username === login.username && u.password === login.password);
+                if (foundUser) {
+                    Database.currentUser = foundUser;
+                    setUser(foundUser);
+                    setShowLogin(false);
+                    setView('home');
+                    alert('Login successful!');
+                } else {
+                    alert('Invalid username or password');
                 }
             };
 
@@ -991,19 +1042,36 @@
 
             if (view === 'home') {
                 return (
-                    <div className="min-h-screen bg-cover bg-center" style={{backgroundImage: 'linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)), url(https://images.unsplash.com/photo-1605883705077-8d3d3cebe78c?w=1200)'}}>
+                    <div className="min-h-screen bg-cover bg-center" style={{backgroundImage: 'linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)), url(images/chania.jpg)'}}>
                         <div className="min-h-screen flex flex-col items-center justify-center p-8">
-                            <div className="bg-white bg-opacity-95 p-12 rounded-2xl shadow-2xl max-w-2xl w-full">
-                                <h1 className="text-5xl font-bold text-center mb-4 text-blue-900">Share and Plan</h1>
-                                <p className="text-2xl text-center mb-12 text-gray-700">The Ultimate Trip Planner</p>
-                                {user && <p className="text-center mb-6 text-green-700 font-semibold">Welcome, {user.username}!</p>}
+                            <div className="p-12 rounded-2xl shadow-2xl max-w-2xl w-full">
+                                <h1 className="text-5xl font-bold text-center mb-4 text-white">Share and Plan</h1>
+                                <p className="text-2xl text-center mb-12 text-white">The Ultimate Trip Planner</p>
+                                {user && <p className="text-center mb-6 text-green-300 font-semibold text-xl">Welcome, {user.username}!</p>}
+                                {!user && !showLogin && (
+                                    <div className="mb-8 text-center">
+                                        <button onClick={() => setShowLogin(true)} className="bg-blue-600 text-white py-3 px-8 rounded-lg text-lg font-semibold hover:bg-blue-700 transition shadow-lg">My Account</button>
+                                    </div>
+                                )}
+                                {!user && showLogin && (
+                                    <div className="bg-white bg-opacity-95 p-6 rounded-lg mb-6">
+                                        <h3 className="text-xl font-bold mb-4 text-gray-800">Login</h3>
+                                        <input type="text" value={login.username} onChange={(e) => setLogin({...login, username: e.target.value})} className="w-full p-2 border-2 border-gray-300 rounded-lg mb-3" placeholder="Username" />
+                                        <input type="password" value={login.password} onChange={(e) => setLogin({...login, password: e.target.value})} className="w-full p-2 border-2 border-gray-300 rounded-lg mb-3" placeholder="Password" />
+                                        <div className="flex gap-2">
+                                            <button onClick={handleLogin} className="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700">Login</button>
+                                            <button onClick={() => setShowLogin(false)} className="flex-1 bg-gray-500 text-white py-2 rounded-lg hover:bg-gray-600">Cancel</button>
+                                        </div>
+                                        <p className="text-center mt-3 text-sm text-gray-600">Don't have an account? <button onClick={() => { setShowLogin(false); setView('register'); }} className="text-blue-600 hover:underline">Register here</button></p>
+                                    </div>
+                                )}
                                 <div className="grid grid-cols-2 gap-4 mb-6">
-                                    <button onClick={startTrip} className="bg-blue-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-blue-700 transition shadow-lg">Add Trip</button>
-                                    <button onClick={() => { setSearchResults(Database.getTrips()); setView('browse'); }} className="bg-green-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-green-700 transition shadow-lg">Browse Trips</button>
+                                    <button onClick={startTrip} className="bg-blue-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-blue-700 transition shadow-lg border-0">Add Trip</button>
+                                    <button onClick={() => { setSearchResults(Database.getTrips()); setView('browse'); }} className="bg-green-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-green-700 transition shadow-lg border-0">Browse Trips</button>
                                 </div>
                                 <div className="grid grid-cols-2 gap-4">
-                                    <button onClick={() => setView('about')} className="bg-gray-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-gray-700 transition shadow-lg">About</button>
-                                    <button onClick={() => setView('register')} className="bg-purple-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-purple-700 transition shadow-lg">{user ? 'Account' : 'Register'}</button>
+                                    <button onClick={() => setView('about')} className="bg-gray-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-gray-700 transition shadow-lg border-0">About</button>
+                                    <button onClick={() => setView('register')} className="bg-purple-600 text-white py-4 px-6 rounded-lg text-lg font-semibold hover:bg-purple-700 transition shadow-lg border-0">{user ? 'Account' : 'Register'}</button>
                                 </div>
                             </div>
                         </div>
@@ -1031,6 +1099,10 @@
                                     <div>
                                         <label className="block text-sm font-medium mb-2">Username</label>
                                         <input type="text" value={registration.username} onChange={(e) => setRegistration({...registration, username: e.target.value})} className="w-full p-3 border-2 border-gray-300 rounded-lg" placeholder="Enter username" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium mb-2">Password</label>
+                                        <input type="password" value={registration.password} onChange={(e) => setRegistration({...registration, password: e.target.value})} className="w-full p-3 border-2 border-gray-300 rounded-lg" placeholder="Enter password" />
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium mb-2">Age</label>
